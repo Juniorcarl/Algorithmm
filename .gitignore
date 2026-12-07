@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.csv
+*.html
+.pytest_cache/
+temp_*.csv
