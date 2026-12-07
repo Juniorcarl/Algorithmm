@@ -7,8 +7,7 @@ from datetime import datetime
 from market_data.candle_manager import CandleSeries
 from analysis.market_structure import analyze
 from analysis.liquidity import find_sweeps
-from analysis.fvg import find_moves, find_gaps
-from analysis.orderblocks import find_order_blocks
+from analysis.fvg import find_gaps
 from analysis.signal_engine import generate_signals
 
 # ==========================================
@@ -22,14 +21,12 @@ STATE_FILE = "active_trades.json"
 
 def send_telegram_message(message):
     """Sends a message to your Telegram bot."""
-    # Don't try to send if user hasn't configured it
     if TELEGRAM_TOKEN == "YOUR_NEW_TOKEN_HERE" or TELEGRAM_CHAT_ID == "YOUR_CHAT_ID_HERE":
         print("⚠️ Telegram credentials not set. Skipping alert.")
         return 
         
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     
-    # Using 'data' instead of 'json' is the most reliable way for plain text
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message
@@ -41,7 +38,6 @@ def send_telegram_message(message):
         print("✅ Telegram message sent successfully!")
     except Exception as e:
         print(f"❌ Failed to send Telegram message: {e}")
-        # This prints Telegram's exact reason for failing (e.g. "chat not found")
         print(f"Error Details: {response.text}")
 
 def load_active_trades():
@@ -76,7 +72,6 @@ def check_active_trades(active_trades, asset, data):
             still_open.append(trade)
             continue
             
-        # Find where the trade was opened in the new dataframe
         try:
             start_idx = data.index.get_loc(pd.Timestamp(trade["rto_time"])) + 1
         except KeyError:
@@ -139,14 +134,19 @@ def scan_asset(asset_name, ticker, interval, timeframe_label, target_rr, active_
     df = cs.df
     os.remove(temp_csv)
     
-    # Run Detectors
+    # Run Detectors (Updated for Pure ICT)
     structure = analyze(df)
     sweeps = find_sweeps(df, structure)
-    moves = find_moves(df, structure)
-    obs = find_order_blocks(df, moves)
     fvgs = find_gaps(df)
     
-    signals = generate_signals(df, structure, sweeps, obs, fvgs, min_rr=target_rr)
+    # Updated to match the new generate_signals signature
+    signals = generate_signals(
+        df=df, 
+        structure=structure, 
+        sweeps=sweeps, 
+        fvgs=fvgs, 
+        min_rr=target_rr
+    )
     
     if not signals:
         print(f"⏳ No recent setups found for {asset_name}.")
@@ -178,7 +178,7 @@ def scan_asset(asset_name, ticker, interval, timeframe_label, target_rr, active_
             active_trades.append(new_trade)
             
             print("\n" + "="*50)
-            print(f"🚨 NEW SMC SIGNAL ON {asset_name} 🚨")
+            print(f"🚨 NEW ICT SIGNAL ON {asset_name} 🚨")
             print("="*50)
             print(f"Direction: {latest_sig.side}")
             print(f"Entry:     {latest_sig.entry:.2f}")
@@ -187,9 +187,8 @@ def scan_asset(asset_name, ticker, interval, timeframe_label, target_rr, active_
             print(f"R:R:       1:{latest_sig.rr_ratio:.1f}")
             print("="*50)
 
-            # Formatted WITHOUT markdown to prevent 400 errors
             alert_msg = (
-                f"🚨 NEW SMC SIGNAL 🚨\n"
+                f"🚨 NEW ICT SIGNAL 🚨\n"
                 f"Asset: {asset_name}\n"
                 f"Direction: {latest_sig.side}\n"
                 f"Entry: {latest_sig.entry:.2f}\n"
@@ -206,16 +205,16 @@ def scan_asset(asset_name, ticker, interval, timeframe_label, target_rr, active_
     return active_trades
 
 if __name__ == "__main__":
-    print(f"🚀 SMC LIVE SCANNER — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"🚀 ICT LIVE SCANNER — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     
     # Send a startup ping to Telegram so you know it's running
-    send_telegram_message("🚀 SMC Scanner started successfully. Monitoring Gold and Bitcoin...")
+    send_telegram_message("🚀 ICT Scanner started successfully. Monitoring Gold and Bitcoin...")
     
     active_trades = load_active_trades()
     print(f"📂 Loaded {len(active_trades)} active trade(s) from memory.")
     
-    # 1. Scan Bitcoin (M15, 1:3 RR)
-    active_trades = scan_asset("BTCUSD", "BTC-USD", "15m", "M15", 3.0, active_trades)
+    # 1. Scan Bitcoin (M5, 1:4 RR) - THE PROVEN WINNER
+    active_trades = scan_asset("BTCUSD", "BTC-USD", "5m", "M5", 4.0, active_trades)
     
     # 2. Scan Gold (M5, 1:5 RR)
     active_trades = scan_asset("XAUUSD", "GC=F", "5m", "M5", 5.0, active_trades)
