@@ -2,9 +2,12 @@ name: SMC Live Scanner
 
 on:
   schedule:
-    # Runs every 5 minutes
     - cron: '*/5 * * * *'
-  workflow_dispatch: # Allows you to run it manually by clicking a button
+  workflow_dispatch:
+
+# This is the critical line that grants write access
+permissions:
+  contents: write
 
 jobs:
   scan:
@@ -12,10 +15,10 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.10'
 
@@ -33,7 +36,7 @@ jobs:
     - name: Save Active Trades State
       run: |
         git config --global user.name 'GitHub Action Bot'
-        git config --local user.email 'action@github.com'
+        git config --global user.email 'action@github.com'
         git add active_trades.json || echo "No state file to save"
         git commit -m "Update active trades [skip ci]" || echo "No changes to commit"
         git push
